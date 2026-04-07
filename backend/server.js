@@ -11,12 +11,13 @@ const Journal = require('./models/Journal');
 const Goal = require('./models/Goal');
 const Badge = require('./models/Badge');
 const Thought = require('./models/Thought');
+const Booking = require('./models/Booking'); // <--- ADDED BOOKING MODEL
 
 const app = express();
 app.use(cors()); 
 app.use(express.json()); 
 
-const MONGO_URI = 'mongodb+srv://yadavrao8324_db_user:8324aditya@cluster0.othp6sr.mongodb.net/'; // <--- ENSURE THIS IS YOUR ACTUAL URI
+const MONGO_URI = 'mongodb+srv://yadavrao8324_db_user:8324aditya@cluster0.othp6sr.mongodb.net/'; 
 mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 5000 })
   .then(() => console.log('✅ MASTER SERVER: Connected to MongoDB'))
   .catch(err => console.error('❌ DB ERROR:', err.message));
@@ -24,7 +25,7 @@ mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 5000 })
 const JWT_SECRET = "ultra_secret_hub_key_2026";
 
 
-// AUTH & PROFILE
+// --- AUTH & PROFILE ---
 
 app.post('/api/register', async (req, res) => {
   try {
@@ -51,7 +52,41 @@ app.post('/api/login', async (req, res) => {
 });
 
 
-// JOURNALS & AI PULSE
+// --- BOOKINGS (ASSESSMENT SCHEDULER) ---
+
+// 1. Create a new assessment booking
+app.post('/api/book-session', async (req, res) => {
+  try {
+    const { userId, assessmentType, date, time } = req.body;
+    
+    const newBooking = new Booking({
+      userId,
+      assessmentType,
+      date,
+      time,
+      status: "Scheduled"
+    });
+
+    await newBooking.save();
+    res.status(201).json(newBooking); // Always return JSON
+  } catch (error) {
+    console.error("Booking Error:", error);
+    res.status(500).json({ error: "Failed to book session", details: error.message });
+  }
+});
+
+// 2. Fetch all bookings for a specific user
+app.get('/api/bookings/user/:userId', async (req, res) => {
+  try {
+    const bookings = await Booking.find({ userId: req.params.userId }).sort({ date: 1 });
+    res.status(200).json(bookings);
+  } catch (error) {
+    res.status(500).json({ error: "Failed to fetch bookings" });
+  }
+});
+
+
+// --- JOURNALS & AI PULSE ---
 
 app.post('/api/journals', async (req, res) => {
   try {
@@ -65,14 +100,13 @@ app.get('/api/sentiment-pulse/:userId', async (req, res) => {
   try {
     const journals = await Journal.find({ userId: req.params.userId }).sort({ date: 1 });
     let status = "Stable";
-    // Simplified logic: If last 3 notes are very short, assume "Low Engagement"
     if (journals.length >= 3 && journals.slice(-3).every(j => j.note.length < 10)) status = "Downward Trend Detected";
     res.status(200).json({ status });
   } catch (error) { res.status(500).json({ error: "Pulse failed" }); }
 });
 
 
-// ASSESSMENTS & RESULTS
+// --- ASSESSMENTS & RESULTS ---
 
 app.post('/api/save-result', async (req, res) => {
   try {
@@ -90,7 +124,7 @@ app.get('/api/results/user/:userId', async (req, res) => {
 });
 
 
-// GOALS & RITUALS
+// --- GOALS & RITUALS ---
 
 app.get('/api/goals/:userId/:date', async (req, res) => {
   try {
@@ -108,7 +142,7 @@ app.get('/api/goals/:userId/:date', async (req, res) => {
 });
 
 
-// CBT & BIOMETRICS
+// --- CBT & BIOMETRICS ---
 
 app.post('/api/thoughts/reframe', async (req, res) => {
   try {
@@ -119,11 +153,13 @@ app.post('/api/thoughts/reframe', async (req, res) => {
 });
 
 app.get('/api/biometric-correlation/:userId', async (req, res) => {
-  // Mock sleep data linked to real scores
-  const results = await Assessment.find({ userId: req.params.userId });
-  const data = results.map(r => ({ date: r.dateTaken, sleep: 6 + Math.random()*2, anxiety: r.score }));
-  res.status(200).json({ correlationData: data, insight: "Sleep correlates with stability." });
+  try {
+    const results = await Assessment.find({ userId: req.params.userId });
+    const data = results.map(r => ({ date: r.dateTaken, sleep: 6 + Math.random()*2, anxiety: r.score }));
+    res.status(200).json({ correlationData: data, insight: "Sleep correlates with stability." });
+  } catch (error) { res.status(500).json({ error: "Correlation failed" }); }
 });
+
 
 // --- PORT 5001 FOR MAC STABILITY ---
 const PORT = 5001;

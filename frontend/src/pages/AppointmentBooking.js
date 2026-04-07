@@ -1,151 +1,242 @@
-import React, { useState, useEffect, useCallback } from 'react'; // Added useCallback
-import { motion } from 'framer-motion';
+import React, { useState, useEffect, useCallback } from 'react';
 
-const timeSlots = ["09:00 AM", "10:00 AM", "11:00 AM", "02:00 PM", "03:00 PM", "04:00 PM"];
+const API_BASE_URL = "http://127.0.0.1:5001/api";
 
-function AppointmentBooking({ user }) {
-  const [selectedDate, setSelectedDate] = useState('');
-  const [selectedSlot, setSelectedSlot] = useState('');
-  const [success, setSuccess] = useState(false);
-  const [history, setHistory] = useState([]);
+const AppointmentBooking = ({ userId = "69d3987" }) => {
+  const [bookings, setBookings] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [formData, setFormData] = useState({ assessmentType: '', date: '', time: '' });
 
-  // 1. Wrap fetchHistory in useCallback to stabilize it
-  const fetchHistory = useCallback(() => {
-    if (user?.id) {
-      fetch(`http://localhost:5000/api/bookings/user/${user.id}`)
-        .then(res => res.json())
-        .then(data => setHistory(data))
-        .catch(err => console.error("Booking fetch error:", err));
-    }
-  }, [user?.id]); // Only recreate if user.id changes
-
-  // 2. Now we can safely include fetchHistory in the dependency array
-  useEffect(() => {
-    fetchHistory();
-  }, [fetchHistory]);
-
-  const handleBooking = async (e) => {
-    e.preventDefault();
-    if (!selectedDate || !selectedSlot) return;
-
+  const fetchBookings = useCallback(async () => {
+    setLoading(true);
     try {
-      const response = await fetch('http://127.0.0.1:5001/api/book-session', {
+      const res = await fetch(`${API_BASE_URL}/bookings/user/${userId}`);
+      if (res.ok) {
+        const data = await res.json();
+        setBookings(data);
+      }
+    } catch (err) {
+      console.error("Fetch error:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => { fetchBookings(); }, [fetchBookings]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/book-session`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: user.id,
-          userName: user.name,
-          userEmail: user.email,
-          date: selectedDate,
-          timeSlot: selectedSlot
-        })
+        body: JSON.stringify({ userId, ...formData }),
       });
-
-      if (response.ok) {
-        setSuccess(true);
-        fetchHistory(); // Refresh the list
-        setSelectedSlot(''); // Reset selection
-        setTimeout(() => setSuccess(false), 5000);
-      } else {
-        const errorData = await response.json();
-        alert(errorData.error || "This slot is already taken. Please pick another.");
+      if (res.ok) {
+        setFormData({ assessmentType: '', date: '', time: '' });
+        fetchBookings();
       }
-    } catch (error) {
-      console.error("Booking error:", error);
+    } catch (err) {
+      alert("Booking failed. Check console.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
-    <motion.div 
-      initial={{ opacity: 0, x: 20 }} 
-      animate={{ opacity: 1, x: 0 }} 
-      exit={{ opacity: 0, x: -20 }}
-      transition={{ duration: 0.4 }}
-    >
-      <h2 style={{ fontSize: '2.2rem', fontWeight: '800', marginBottom: '10px', color: 'var(--text-main)' }}>Schedule a Session</h2>
-      <p style={{ color: 'var(--text-muted)', marginBottom: '40px' }}>Expert consultation with Aditya Yadav.</p>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(350px, 1fr))', gap: '40px' }}>
+    <div style={styles.pageWrapper}>
+      <div style={styles.glassContainer}>
         
-        {/* --- BOOKING FORM --- */}
-        <div style={{ background: 'var(--bg-card)', padding: '35px', borderRadius: '24px', border: '1px solid var(--border-color)', backdropFilter: 'blur(10px)' }}>
-          <form onSubmit={handleBooking}>
-            <div className="question-block">
-              <p style={{ fontWeight: '700', marginBottom: '10px', color: 'var(--text-main)' }}>Select Date</p>
-              <input 
-                type="date" 
-                min={new Date().toISOString().split('T')[0]} 
-                onChange={(e) => setSelectedDate(e.target.value)}
-                style={{ width: '100%', boxSizing: 'border-box' }}
+        {/* LEFT PANEL: The Action Center */}
+        <div style={styles.leftPanel}>
+          <header style={styles.header}>
+            <div style={styles.badge}>Assessment Hub</div>
+            <h1 style={styles.mainTitle}>Schedule Session</h1>
+            <p style={styles.subtitle}>Select your assessment path and preferred time slot.</p>
+          </header>
+
+          <form onSubmit={handleSubmit} style={styles.form}>
+            <div style={styles.inputGroup}>
+              <label style={styles.label}>Category</label>
+              <select 
+                style={styles.select}
+                value={formData.assessmentType}
+                onChange={(e) => setFormData({...formData, assessmentType: e.target.value})}
                 required
-              />
+              >
+                <option value="">Choose Assessment...</option>
+                <option value="Technical Interview">Technical Interview</option>
+                <option value="Cognitive Ability">Cognitive Ability</option>
+                <option value="Coding Challenge">Coding Challenge</option>
+              </select>
             </div>
 
-            <div className="question-block">
-              <p style={{ fontWeight: '700', marginBottom: '15px', color: 'var(--text-main)' }}>Available Slots</p>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                {timeSlots.map(slot => (
-                  <button 
-                    key={slot} type="button"
-                    onClick={() => setSelectedSlot(slot)}
-                    style={{ 
-                      background: selectedSlot === slot ? '#6366f1' : 'var(--bg-app)',
-                      color: selectedSlot === slot ? 'white' : 'var(--text-main)',
-                      padding: '12px', fontSize: '13px', border: '1px solid var(--border-color)', boxShadow: 'none', transition: 'all 0.2s'
-                    }}
-                  >
-                    {slot}
-                  </button>
-                ))}
+            <div style={styles.row}>
+              <div style={{...styles.inputGroup, flex: 1}}>
+                <label style={styles.label}>Date</label>
+                <input 
+                  type="date" 
+                  style={styles.input} 
+                  value={formData.date}
+                  onChange={(e) => setFormData({...formData, date: e.target.value})}
+                  required 
+                />
+              </div>
+              <div style={{...styles.inputGroup, flex: 1}}>
+                <label style={styles.label}>Time</label>
+                <input 
+                  type="time" 
+                  style={styles.input}
+                  value={formData.time}
+                  onChange={(e) => setFormData({...formData, time: e.target.value})}
+                  required 
+                />
               </div>
             </div>
 
-            <button type="submit" style={{ width: '100%', marginTop: '10px' }}>
-              Confirm Booking
+            <button type="submit" disabled={submitting} style={styles.primaryBtn}>
+              {submitting ? "Syncing..." : "Confirm Schedule"}
             </button>
           </form>
-
-          {success && (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} style={{ color: '#10b981', fontWeight: '700', textAlign: 'center', marginTop: '20px', padding: '10px', background: 'rgba(16, 185, 129, 0.1)', borderRadius: '12px' }}>
-              🎉 Session booked successfully!
-            </motion.div>
-          )}
         </div>
 
-        {/* --- UPCOMING SESSIONS --- */}
-        <div>
-          <h3 style={{ fontWeight: '800', marginBottom: '20px', color: 'var(--text-main)' }}>My Appointments</h3>
-          {history.length === 0 ? (
-            <div style={{ padding: '40px', border: '2px dashed var(--border-color)', borderRadius: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>
-              No sessions scheduled yet.
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-              {history.map(session => (
-                <motion.div 
-                  key={session._id} 
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  style={{ background: 'var(--bg-card)', padding: '20px', borderRadius: '20px', border: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                >
-                  <div>
-                    <p style={{ margin: 0, fontWeight: '800', fontSize: '1.1rem', color: 'var(--text-main)' }}>{session.timeSlot}</p>
-                    <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '14px' }}>
-                      {new Date(session.date).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}
-                    </p>
+        {/* RIGHT PANEL: The Feed */}
+        <div style={styles.rightPanel}>
+          <div style={styles.feedHeader}>
+            <h2 style={styles.sectionTitle}>Upcoming Queue</h2>
+            <span style={styles.countBadge}>{bookings.length} Sessions</span>
+          </div>
+
+          <div style={styles.scrollArea}>
+            {loading ? (
+              <div style={styles.shimmer}>Loading Schedule...</div>
+            ) : bookings.length > 0 ? (
+              bookings.map((b, i) => (
+                <div key={i} style={styles.sessionCard}>
+                  <div style={styles.cardIcon}>⚡</div>
+                  <div style={styles.cardContent}>
+                    <div style={styles.cardType}>{b.assessmentType}</div>
+                    <div style={styles.cardTime}>{b.date} • {b.time}</div>
                   </div>
-                  <span style={{ background: '#dcfce7', color: '#166534', padding: '6px 14px', borderRadius: '100px', fontSize: '11px', fontWeight: '800', textTransform: 'uppercase' }}>
-                    Confirmed
-                  </span>
-                </motion.div>
-              ))}
-            </div>
-          )}
+                  <div style={styles.statusDot}></div>
+                </div>
+              ))
+            ) : (
+              <div style={styles.emptyState}>
+                <p>No active assessments found.</p>
+              </div>
+            )}
+          </div>
         </div>
 
       </div>
-    </motion.div>
+    </div>
   );
-}
+};
+
+// HIGH-PROFILE UI/UX STYLES
+const styles = {
+  pageWrapper: {
+    minHeight: '100vh',
+    background: 'radial-gradient(circle at top left, #1e293b, #0f172a)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '20px',
+    fontFamily: "'Inter', sans-serif",
+  },
+  glassContainer: {
+    width: '1000px',
+    height: '650px',
+    background: 'rgba(255, 255, 255, 0.03)',
+    backdropFilter: 'blur(12px)',
+    borderRadius: '24px',
+    border: '1px solid rgba(255, 255, 255, 0.1)',
+    display: 'flex',
+    overflow: 'hidden',
+    boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
+  },
+  leftPanel: {
+    flex: '1',
+    padding: '60px',
+    borderRight: '1px solid rgba(255, 255, 255, 0.05)',
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'center',
+  },
+  rightPanel: {
+    flex: '0.8',
+    background: 'rgba(0, 0, 0, 0.2)',
+    padding: '40px',
+    display: 'flex',
+    flexDirection: 'column',
+  },
+  header: { marginBottom: '40px' },
+  badge: {
+    color: '#38bdf8',
+    fontSize: '12px',
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: '1.5px',
+    marginBottom: '8px',
+  },
+  mainTitle: { color: '#f8fafc', fontSize: '32px', fontWeight: '800', margin: '0 0 12px 0' },
+  subtitle: { color: '#94a3b8', fontSize: '15px', lineHeight: '1.6' },
+  form: { display: 'flex', flexDirection: 'column', gap: '20px' },
+  row: { display: 'flex', gap: '20px' },
+  inputGroup: { display: 'flex', flexDirection: 'column', gap: '8px' },
+  label: { color: '#cbd5e1', fontSize: '13px', fontWeight: '600' },
+  input: {
+    background: 'rgba(255, 255, 255, 0.05)',
+    border: '1px solid rgba(255, 255, 255, 0.1)',
+    borderRadius: '12px',
+    padding: '14px',
+    color: '#fff',
+    fontSize: '15px',
+    outline: 'none',
+  },
+  select: {
+    background: 'rgba(255, 255, 255, 0.05)',
+    border: '1px solid rgba(255, 255, 255, 0.1)',
+    borderRadius: '12px',
+    padding: '14px',
+    color: '#fff',
+    fontSize: '15px',
+    appearance: 'none',
+  },
+  primaryBtn: {
+    marginTop: '20px',
+    background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
+    color: 'white',
+    border: 'none',
+    padding: '16px',
+    borderRadius: '12px',
+    fontWeight: '700',
+    fontSize: '16px',
+    cursor: 'pointer',
+    transition: 'transform 0.2s',
+  },
+  feedHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' },
+  sectionTitle: { color: '#f8fafc', fontSize: '18px', fontWeight: '700' },
+  countBadge: { background: '#1e293b', color: '#94a3b8', padding: '4px 12px', borderRadius: '20px', fontSize: '12px' },
+  scrollArea: { overflowY: 'auto', flex: 1, paddingRight: '10px' },
+  sessionCard: {
+    background: 'rgba(255, 255, 255, 0.03)',
+    padding: '20px',
+    borderRadius: '16px',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '15px',
+    marginBottom: '12px',
+    border: '1px solid rgba(255, 255, 255, 0.05)',
+  },
+  cardIcon: { fontSize: '20px', background: 'rgba(56, 189, 248, 0.1)', padding: '10px', borderRadius: '12px' },
+  cardType: { color: '#f8fafc', fontWeight: '600', fontSize: '15px' },
+  cardTime: { color: '#64748b', fontSize: '13px', marginTop: '4px' },
+  statusDot: { width: '8px', height: '8px', background: '#22c55e', borderRadius: '50%', boxShadow: '0 0 10px #22c55e' },
+  emptyState: { textAlign: 'center', color: '#475569', marginTop: '100px' },
+};
 
 export default AppointmentBooking;
